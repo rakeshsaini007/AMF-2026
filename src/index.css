@@ -1,1 +1,15 @@
 @import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', 'Yantramanav', system-ui, -apple-system, sans-serif;
+  }
+
+  h1, h2, .font-serif-hindi {
+    font-family: 'Plus Jakarta Sans', 'Tiro Devanagari Hindi', Georgia, serif;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}

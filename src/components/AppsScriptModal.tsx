@@ -23,42 +23,26 @@ interface AppsScriptModalProps {
   onTestConnection: (url: string) => Promise<{ success: boolean; message: string }>;
 }
 
-const APPS_SCRIPT_CODE = `/**
- * ==============================================================================
- * 🗳️ बूथ सुविधा दर्पण (Polling Station Facilities AMF Dashboard) - Google Apps Script
- * ==============================================================================
- */
-
-const SHEET_NAME = ""; // यदि खाली है तो पहली शीट उपयोग होगी
+const APPS_SCRIPT_CODE = `const SHEET_NAME = "";
 
 function doGet(e) {
   try {
     const params = e && e.parameter ? e.parameter : {};
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = SHEET_NAME ? ss.getSheetByName(SHEET_NAME) : ss.getSheets()[0];
-    
-    if (!sheet) {
-      return createJsonResponse({ status: "error", message: "Sheet not found" });
-    }
+    if (!sheet) return createJsonResponse({ status: "error", message: "Sheet not found" });
 
-    const dataRange = sheet.getDataRange();
-    const values = dataRange.getValues();
-
-    if (values.length < 2) {
-      return createJsonResponse({ status: "success", total: 0, villages: [], data: [] });
-    }
+    const values = sheet.getDataRange().getValues();
+    if (values.length < 2) return createJsonResponse({ status: "success", constituencies: [], data: [] });
 
     const headers = values[0].map(h => String(h).trim());
-    
-    const findIndex = (possibleNames) => {
-      return headers.findIndex(h => {
-        const clean = h.toLowerCase().replace(/[\\s\\-_.]/g, "");
-        return possibleNames.some(p => clean.includes(p.toLowerCase().replace(/[\\s\\-_.]/g, "")));
-      });
-    };
+    const findIndex = (names) => headers.findIndex(h => {
+      const clean = h.toLowerCase().replace(/[\\s\\-_.]/g, "");
+      return names.some(p => clean.includes(p.toLowerCase().replace(/[\\s\\-_.]/g, "")));
+    });
 
+    const idxConstituency = findIndex(["विधानसभा क्षेत्र", "विधानसभा", "constituency"]);
     const idxBoothNo = findIndex(["बूथ सं", "बूथ नं", "booth no", "booth"]);
-    const idxVillage = findIndex(["गांव का नाम", "गाँव का नाम", "ग्राम", "village"]);
     const idxBoothName = findIndex(["बूथ का नाम", "मतदान केंद्र", "polling station", "booth name"]);
     const idxRamp = findIndex(["रैम्प", "रैंप", "ramp"]);
     const idxWater = findIndex(["पीने का पानी", "पेयजल", "drinking water", "water"]);
@@ -66,61 +50,53 @@ function doGet(e) {
     const idxFurniture = findIndex(["पर्याप्त फर्नीचर", "फर्नीचर", "furniture"]);
     const idxToilet = findIndex(["शौचालय", "टॉयलेट", "toilet"]);
     const idxShed = findIndex(["शेड", "छाया", "shed"]);
-    const idxSignage = findIndex(["प्रॉपर साइनेज", "साइनेज", "signage"]);
+    const idxRemarks = findIndex(["टिप्पणी", "रिमार्क", "remarks", "note"]);
+
+    const parseStatus = (val) => {
+      if (val === "" || val === null || val === undefined) return "";
+      if (val === true || val === 1 || val === "1") return "उपलब्ध";
+      const str = String(val).trim().toLowerCase();
+      if (!str) return "";
+      if (["उपलब्ध", "हाँ", "हा", "yes", "y", "ok", "true", "✓", "✔"].includes(str)) return "उपलब्ध";
+      if (["कार्य प्रगति पर", "मरम्मत योग्य", "आंशिक", "repair"].includes(str)) return "मरम्मत योग्य";
+      if (["अनुपलब्ध", "नहीं", "no", "n", "false"].includes(str)) return "अनुपलब्ध";
+      return String(val).trim();
+    };
 
     const rows = [];
-    const villageSet = new Set();
+    const constituencySet = new Set();
 
     for (let i = 1; i < values.length; i++) {
       const row = values[i];
-      const isRowEmpty = row.every(c => c === "" || c === null || c === undefined);
-      if (isRowEmpty) continue;
-
-      const boothNo = idxBoothNo !== -1 ? row[idxBoothNo] : i;
-      const village = idxVillage !== -1 && row[idxVillage] ? String(row[idxVillage]).trim() : "अज्ञात";
+      if (row.every(c => c === "" || c === null || c === undefined)) continue;
+      const constituency = idxConstituency !== -1 && row[idxConstituency] ? String(row[idxConstituency]).trim() : String(row[0] || "").trim();
+      const boothNo = idxBoothNo !== -1 && row[idxBoothNo] !== "" ? String(row[idxBoothNo]).trim() : String(i);
       const boothName = idxBoothName !== -1 && row[idxBoothName] ? String(row[idxBoothName]).trim() : ("बूथ सं० " + boothNo);
+      if (constituency) constituencySet.add(constituency);
 
-      if (village) villageSet.add(village);
+      const ramp = idxRamp !== -1 ? parseStatus(row[idxRamp]) : "";
+      const water = idxWater !== -1 ? parseStatus(row[idxWater]) : "";
+      const electricity = idxElectricity !== -1 ? parseStatus(row[idxElectricity]) : "";
+      const furniture = idxFurniture !== -1 ? parseStatus(row[idxFurniture]) : "";
+      const toilet = idxToilet !== -1 ? parseStatus(row[idxToilet]) : "";
+      const shed = idxShed !== -1 ? parseStatus(row[idxShed]) : "";
+      const remarks = idxRemarks !== -1 && row[idxRemarks] != null ? String(row[idxRemarks]).trim() : "";
 
-      const parseStatus = (val) => {
-        if (val === true || val === 1 || val === "1") return "उपलब्ध";
-        if (!val) return "अनुपलब्ध";
-        const str = String(val).trim().toLowerCase();
-        if (["उपलब्ध", "हाँ", "हा", "yes", "y", "ok", "true", "✓", "✔"].includes(str)) return "उपलब्ध";
-        if (["कार्य प्रगति पर", "मरम्मत योग्य", "आंशिक", "repair"].includes(str)) return "मरम्मत योग्य";
-        return "अनुपलब्ध";
-      };
-
-      const record = {
-        rowIndex: i + 1,
-        boothNo: String(boothNo).trim(),
-        village: village,
-        boothName: boothName,
-        ramp: idxRamp !== -1 ? parseStatus(row[idxRamp]) : "अनुपलब्ध",
-        water: idxWater !== -1 ? parseStatus(row[idxWater]) : "अनुपलब्ध",
-        electricity: idxElectricity !== -1 ? parseStatus(row[idxElectricity]) : "अनुपलब्ध",
-        furniture: idxFurniture !== -1 ? parseStatus(row[idxFurniture]) : "अनुपलब्ध",
-        toilet: idxToilet !== -1 ? parseStatus(row[idxToilet]) : "अनुपलब्ध",
-        shed: idxShed !== -1 ? parseStatus(row[idxShed]) : "अनुपलब्ध",
-        signage: idxSignage !== -1 ? parseStatus(row[idxSignage]) : "अनुपलब्ध"
-      };
-
-      rows.push(record);
-    }
-
-    let filteredRows = rows;
-    if (params.village && params.village !== "all" && params.village !== "सभी") {
-      filteredRows = rows.filter(r => r.village.toLowerCase() === params.village.toLowerCase());
+      rows.push({
+        rowIndex: i + 1, constituency, boothNo, boothName,
+        ramp, water, electricity, furniture, toilet, shed, remarks,
+        hasExistingData: [ramp, water, electricity, furniture, toilet, shed].some(Boolean) || remarks !== "",
+        raw: row
+      });
     }
 
     return createJsonResponse({
       status: "success",
       sheetTitle: ss.getName(),
       lastUpdated: new Date().toISOString(),
-      villages: Array.from(villageSet).sort(),
-      data: filteredRows
+      constituencies: Array.from(constituencySet).sort(),
+      data: rows
     });
-
   } catch (err) {
     return createJsonResponse({ status: "error", message: err.toString() });
   }
@@ -130,43 +106,49 @@ function doPost(e) {
   try {
     const postData = e.postData && e.postData.contents ? JSON.parse(e.postData.contents) : null;
     if (!postData) return createJsonResponse({ status: "error", message: "No data payload" });
-
     const ss = SpreadsheetApp.getActiveSpreadsheet();
     const sheet = SHEET_NAME ? ss.getSheetByName(SHEET_NAME) : ss.getSheets()[0];
-    const { boothNo, facilityKey, newStatus, rowIndex } = postData;
+    const { boothNo, facilityKey, newStatus, rowIndex, facilities, remarks } = postData;
 
     if (rowIndex && rowIndex > 1) {
       const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
       const colMap = {
         ramp: ["रैम्प", "रैंप", "ramp"],
-        water: ["पीने का पानी", "पेयजल", "drinking water"],
+        water: ["पीने का पानी", "पेयजल", "drinking water", "water"],
         electricity: ["पर्याप्त विद्युत व्यवस्था", "विद्युत व्यवस्था", "electricity"],
-        furniture: ["पर्याप्त फर्नीचर", "furniture"],
+        furniture: ["पर्याप्त फर्नीचर", "फर्नीचर", "furniture"],
         toilet: ["शौचालय", "toilet"],
         shed: ["शेड", "shed"],
-        signage: ["प्रॉपर साइनेज", "साइनेज", "signage"]
+        remarks: ["टिप्पणी", "रिमार्क", "remarks", "note"]
       };
-
-      const targetAliases = colMap[facilityKey] || [facilityKey];
-      const colIndex = headers.findIndex(h => {
+      const findCol = (aliases) => headers.findIndex(h => {
         const clean = String(h).toLowerCase().replace(/[\\s\\-_.]/g, "");
-        return targetAliases.some(p => clean.includes(p.toLowerCase().replace(/[\\s\\-_.]/g, "")));
+        return aliases.some(p => clean.includes(p.toLowerCase().replace(/[\\s\\-_.]/g, "")));
       });
-
-      if (colIndex !== -1) {
-        sheet.getRange(rowIndex, colIndex + 1).setValue(newStatus);
-        return createJsonResponse({ status: "success", message: "Updated successfully" });
+      if (facilityKey && newStatus !== undefined) {
+        const idx = findCol(colMap[facilityKey] || [facilityKey]);
+        if (idx !== -1) sheet.getRange(rowIndex, idx + 1).setValue(newStatus);
       }
+      if (facilities && typeof facilities === "object") {
+        for (const [k, v] of Object.entries(facilities)) {
+          const idx = findCol(colMap[k] || [k]);
+          if (idx !== -1) sheet.getRange(rowIndex, idx + 1).setValue(v);
+        }
+      }
+      if (remarks !== undefined) {
+        const idx = findCol(colMap.remarks);
+        if (idx !== -1) sheet.getRange(rowIndex, idx + 1).setValue(remarks);
+      }
+      return createJsonResponse({ status: "success", message: "Updated booth " + boothNo });
     }
-    return createJsonResponse({ status: "error", message: "Row or column not matched" });
+    return createJsonResponse({ status: "error", message: "Invalid row index" });
   } catch (err) {
     return createJsonResponse({ status: "error", message: err.toString() });
   }
 }
 
 function createJsonResponse(data) {
-  return ContentService.createTextOutput(JSON.stringify(data))
-    .setMimeType(ContentService.MimeType.JSON);
+  return ContentService.createTextOutput(JSON.stringify(data)).setMimeType(ContentService.MimeType.JSON);
 }`;
 
 export const AppsScriptModal: React.FC<AppsScriptModalProps> = ({
@@ -388,7 +370,7 @@ export const AppsScriptModal: React.FC<AppsScriptModalProps> = ({
 
               <ol className="space-y-3 list-decimal list-inside bg-slate-50 p-4 rounded-lg border border-slate-200">
                 <li className="leading-relaxed">
-                  <strong>गूगल शीट खोलें:</strong> अपनी वही स्प्रेडशीट खोलें जिसमें कॉलम <span className="text-amber-800 font-semibold">बूथ सं०, गांव का नाम, बूथ का नाम, रैम्प, पीने का पानी...</span> आदि मौजूद हैं।
+                  <strong>गूगल शीट खोलें:</strong> अपनी वही स्प्रेडशीट खोलें जिसमें कॉलम <span className="text-amber-800 font-semibold">विधानसभा क्षेत्र, बूथ सं०, बूथ का नाम, रैम्प, पीने का पानी, पर्याप्त विद्युत व्यवस्था, पर्याप्त फर्नीचर, शौचालय, शेड, टिप्पणी</span> मौजूद हैं।
                 </li>
                 <li className="leading-relaxed">
                   <strong>Apps Script खोलें:</strong> ऊपर मेन्यू बार में <strong className="text-slate-900">Extensions (एक्सटेंशन)</strong> → <strong className="text-slate-900">Apps Script</strong> पर क्लिक करें।

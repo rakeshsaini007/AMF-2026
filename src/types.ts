@@ -1,59 +1,37 @@
-export type FacilityStatus = "उपलब्ध" | "अनुपलब्ध" | "मरम्मत योग्य" | "कार्य प्रगति पर";
+export type FacilityStatus = "उपलब्ध" | "अनुपलब्ध" | "मरम्मत योग्य" | "";
 
-export type FacilityKey = 
-  | "ramp" 
-  | "water" 
-  | "electricity" 
-  | "furniture" 
-  | "toilet" 
-  | "shed" 
-  | "signage";
+export type FacilityKey =
+  | "ramp"
+  | "water"
+  | "electricity"
+  | "furniture"
+  | "toilet"
+  | "shed";
 
 export interface FacilityDefinition {
   key: FacilityKey;
   hindiName: string;
   englishName: string;
-  icon: string;
+  shortName: string;
   description: string;
 }
 
 export interface PollingBooth {
-  rowIndex?: number;
+  rowIndex: number;
+  constituency: string; // विधानसभा क्षेत्र (e.g., "35-चमरौवा", "34-स्वार")
   boothNo: string; // बूथ सं०
-  village: string; // गांव का नाम
   boothName: string; // बूथ का नाम
-  // 7 Assured Minimum Facilities (एएमएफ):
+  // 6 Columns from Sheet:
   ramp: FacilityStatus; // रैम्प
   water: FacilityStatus; // पीने का पानी
   electricity: FacilityStatus; // पर्याप्त विद्युत व्यवस्था
   furniture: FacilityStatus; // पर्याप्त फर्नीचर
   toilet: FacilityStatus; // शौचालय
   shed: FacilityStatus; // शेड
-  signage: FacilityStatus; // प्रॉपर साइनेज
-  
-  // Extra election details
-  totalVoters?: number;
-  maleVoters?: number;
-  femaleVoters?: number;
-  pwdVoters?: number;
-  bloName?: string;
-  bloPhone?: string;
-  sectorMagistrate?: string;
-  remarks?: string;
-  isVerified?: boolean;
-  lastUpdated?: string;
+  remarks: string; // टिप्पणी
+  hasExistingData: boolean; // True if any facility/remark already exists in sheet
   readinessPercent?: number;
   isFullyEquipped?: boolean;
-  hasExistingData?: boolean; // True if data was already present in the sheet
-}
-
-export interface DashboardSummary {
-  totalBooths: number;
-  totalVillages: number;
-  fullyEquippedBooths: number;
-  partiallyEquippedBooths: number;
-  criticalDeficientBooths: number;
-  facilityCounts: Record<FacilityKey, { available: number; deficient: number; repair: number }>;
 }
 
 export interface AppsScriptResponse {
@@ -61,7 +39,8 @@ export interface AppsScriptResponse {
   message?: string;
   sheetTitle?: string;
   lastUpdated?: string;
+  constituencies?: string[];
   villages?: string[];
-  summary?: any;
-  data?: any[];
+  summary?: unknown;
+  data?: unknown[];
 }
